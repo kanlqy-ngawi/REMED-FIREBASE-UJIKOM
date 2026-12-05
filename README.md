@@ -38,6 +38,6 @@ Library
 
 -LiquidCrystal_I2C
 
--Konfigurasi
+
 
 
