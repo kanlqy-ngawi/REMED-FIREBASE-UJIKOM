@@ -1,4 +1,4 @@
-
+(baca dlu)
 
 Proyek Smart Door IoT berbasis ESP32 dengan integrasi Firebase Realtime Database.
 
@@ -26,18 +26,18 @@ Relay Module: 1
 
 Buzzer: 1
 
+_________________________________________________
+
 Library
 
-Firebase ESP Client
+-Firebase ESP Client
 
-Keypad
+-Keypad
 
-DHT Sensor Library
+-DHT Sensor Library
 
-LiquidCrystal_I2C
+-LiquidCrystal_I2C
 
-Konfigurasi
+-Konfigurasi
 
-Sebelum menjalankan program, isi konfigurasi WiFi dan Firebase sesuai perangkat masing-masing.
 
-Jangan membagikan password WiFi, API Key pribadi yang sensitif, atau kredensial autentikasi.
