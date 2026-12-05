@@ -1,18 +1,18 @@
-# REMED-FIREBASE-UJIKOM
-Kalo kurang G gw benerin
-Buatan Nabil alumunium (A13)\
+//# REMED-FIREBASE-UJIKOM
+//Kalo kurang G gw benerin
+//Buatan Nabil alumunium (A13)\
 
-Library yang diperlukan: 
+//Library yang diperlukan: 
 
--Firebase ESP Client
+//-Firebase ESP Client
 
--Keypad
+//-Keypad
 
--DHT sensor library
+//-DHT sensor library
 
--dan LiquidCrystal_I2C
+//-dan LiquidCrystal_I2C
 
-__________________________________________________________________________
+//__________________________________________________________________________
 
 
 
