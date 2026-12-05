@@ -1,26 +1,12 @@
-ESP32 Smart Door IoT
+
 
 Proyek Smart Door IoT berbasis ESP32 dengan integrasi Firebase Realtime Database.
 
-Fitur
+Sebelum menjalankan program, isi konfigurasi WiFi dan Firebase sesuai perangkat masing-masing.
 
-Kontrol pintu melalui Firebase Realtime Database.
+Jangan membagikan password WiFi, API Key pribadi yang sensitif, atau kredensial autentikasi.
 
-Akses pintu menggunakan PIN Keypad 4x4.
-
-LCD I2C 16x2 untuk menampilkan informasi.
-
-Monitoring suhu dan kelembapan menggunakan DHT22.
-
-Monitoring gas menggunakan sensor MQ-2.
-
-Relay sebagai pengendali kunci pintu.
-
-Buzzer sebagai indikator suara.
-
-Pengiriman data sensor ke Firebase.
-
-Komponen
+Jangan lupa konfigurasi kode nya sesuai rangkaian masing masing
 
 Komponen
 
