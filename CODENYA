@@ -1,0 +1,453 @@
+# REMED-FIREBASE-UJIKOM
+Kalo kurang G gw benerin
+Buatan Nabil alumunium (A13)\
+
+Library yang diperlukan: 
+
+-Firebase ESP Client
+
+-Keypad
+
+-DHT sensor library
+
+-dan LiquidCrystal_I2C
+
+__________________________________________________________________________
+
+
+
+#include <Arduino.h>
+#include <WiFi.h>
+#include <time.h>
+#include <Firebase_ESP_Client.h>
+#include <Keypad.h>
+#include <DHT.h>
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+
+// ================== PIN ==================
+#define RELAY_PIN 16
+#define BUZZ_PIN 4
+#define DHTPIN 5
+#define DHTTYPE DHT22
+#define MQ2_AO 34
+
+// ================== WIFI & FIREBASE ==================
+#define SSID "NAMA_WIFI"
+#define PASS "PASSWORD_WIFI"
+#define API_key "ISI_FIREBASE_API_KEY"
+#define Database_URL "https://PROJECT-ID-default-rtdb.firebaseio.com/"
+#define PATH_PINTU "/Pintu"
+
+// ================== PENGATURAN ==================
+const String benar = "1234";
+const unsigned long DURASI_BUKA_KEYPAD = 5000;
+const unsigned long INTERVAL_BACA_PINTU = 500;
+const unsigned long INTERVAL_KIRIM_SENSOR = 5000;
+
+// ================== KEYPAD ==================
+const byte BARIS = 4;
+const byte KOLOM = 4;
+
+char kp[BARIS][KOLOM] = {
+  { '1', '2', '3', 'A' },
+  { '4', '5', '6', 'B' },
+  { '#', '8', '9', 'C' },
+  { '*', '0', '7', 'D' }
+};
+
+byte rp[BARIS] = { 13, 12, 14, 27 };
+byte cp[KOLOM] = { 26, 25, 33, 32 };
+
+Keypad keypad = Keypad(makeKeymap(kp), rp, cp, BARIS, KOLOM);
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+DHT dht(DHTPIN, DHTTYPE);
+
+// ================== FIREBASE ==================
+FirebaseData fbdo;
+FirebaseAuth auth;
+FirebaseConfig config;
+
+bool signupOK = false;
+bool firebaseAktif = false;
+
+// ================== DATA SENSOR & STATUS ==================
+float suhu = NAN;
+float kelembapan = NAN;
+int gas = 0;
+
+bool pintuFirebase = false;
+String pintuNilai = "-";
+
+// ================== STATUS KEYPAD ==================
+enum Mode { MODE_PIN, MODE_MENU, MODE_DHT, MODE_GAS };
+Mode mode = MODE_PIN;
+
+String simpankata = "";
+int salah = 0;
+bool keypadBuka = false;
+unsigned long keypadBukaMulai = 0;
+
+// =====================================================
+//                    FUNGSI LCD
+// =====================================================
+void lcdBaris(int baris, const String &teks) {
+  String t = teks;
+  while (t.length() < 16) t += ' ';
+  lcd.setCursor(0, baris);
+  lcd.print(t.substring(0, 16));
+}
+
+void tampilMenu() {
+  lcdBaris(0, "A:DHT B:MQ2");
+  lcdBaris(1, "C:BACK");
+}
+
+void tw() {
+  simpankata = "";
+  mode = MODE_PIN;
+  lcdBaris(0, "NAZKA");
+  lcdBaris(1, "pin:");
+}
+
+// =====================================================
+//              SENSOR, RELAY, BUZZER
+// =====================================================
+void bacaSensor() {
+  static unsigned long lastGas = 0, lastDht = 0;
+  unsigned long now = millis();
+
+  if (now - lastGas >= 500) {
+    lastGas = now;
+    gas = analogRead(MQ2_AO);
+  }
+
+  if (now - lastDht >= 2000) {
+    lastDht = now;
+    float h = dht.readHumidity();
+    float t = dht.readTemperature();
+
+    kelembapan = h;
+    suhu = t;
+
+    if (isnan(h) || isnan(t)) {
+      Serial.printf("\nGagal membaca sensor DHT | MQ2 ADC: %d | Pintu: %s\n",
+                    gas, pintuNilai.c_str());
+    } else {
+      Serial.printf("\nSuhu: %.1f C | Kelembapan: %.1f %% | MQ2 ADC: %d | Pintu: %s\n",
+                    t, h, gas, pintuNilai.c_str());
+    }
+  }
+}
+
+void updateRelay() {
+  if (keypadBuka && millis() - keypadBukaMulai >= DURASI_BUKA_KEYPAD) {
+    keypadBuka = false;
+  }
+
+  bool nyala = keypadBuka || pintuFirebase;
+
+  static bool lama = false;
+
+  if (nyala != lama) {
+    lama = nyala;
+    Serial.println(nyala ? "\nRelay ON" : "\nRelay OFF");
+  }
+
+  digitalWrite(RELAY_PIN, nyala ? HIGH : LOW);
+}
+
+// =====================================================
+//                       FIREBASE
+// =====================================================
+bool konekWiFi() {
+  WiFi.begin(SSID, PASS);
+  Serial.print("\nMenghubungkan WiFi");
+
+  unsigned long mulai = millis();
+
+  while (WiFi.status() != WL_CONNECTED && millis() - mulai < 20000) {
+    delay(500);
+    Serial.print(".");
+  }
+
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.println("\nWiFi terhubung");
+    return true;
+  }
+
+  Serial.println("\nWiFi gagal, jalan mode keypad saja");
+  return false;
+}
+
+bool initNTP() {
+  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+
+  Serial.print("\nMenunggu sinkronisasi waktu");
+
+  unsigned long mulai = millis();
+  time_t now = time(nullptr);
+
+  while (now < 8 * 3600 * 2 && millis() - mulai < 15000) {
+    delay(500);
+    Serial.print(".");
+    now = time(nullptr);
+  }
+
+  if (now >= 8 * 3600 * 2) {
+    Serial.println("\nWaktu sinkron berhasil!");
+    return true;
+  }
+
+  Serial.println("\nWaktu gagal sinkron");
+  return false;
+}
+
+void initFirebase() {
+  if (!konekWiFi()) return;
+  if (!initNTP()) return;
+
+  config.api_key = API_key;
+  config.database_url = Database_URL;
+  config.timeout.serverResponse = 10000;
+
+  if (Firebase.signUp(&config, &auth, "", "")) {
+    Serial.println("\nFirebase signUp OK");
+    signupOK = true;
+  } else {
+    Serial.printf("\nFirebase signUp gagal: %s\n",
+                  config.signer.signupError.message.c_str());
+  }
+
+  Firebase.begin(&config, &auth);
+  Firebase.reconnectWiFi(true);
+
+  firebaseAktif = true;
+  Serial.println("\nFirebase.begin selesai");
+}
+
+void bacaPintu() {
+  static String lama = "";
+  static int gagal = 0;
+
+  if (Firebase.RTDB.get(&fbdo, PATH_PINTU)) {
+    gagal = 0;
+
+    String tipe = fbdo.dataType();
+    String v = "";
+
+    if (tipe == "string") v = fbdo.stringData();
+    else if (tipe == "int") v = String(fbdo.intData());
+    else if (tipe == "float" || tipe == "double") v = String(fbdo.floatData());
+    else if (tipe == "boolean") v = fbdo.boolData() ? "true" : "false";
+    else if (tipe == "null") v = "KOSONG";
+
+    v.trim();
+    pintuNilai = v;
+
+    if (v != lama) {
+      lama = v;
+      Serial.println("\nPintu (" + String(PATH_PINTU) + ") = " + v + " (tipe: " + tipe + ")");
+    }
+
+    pintuFirebase = (v == "1" || v == "true");
+
+  } else {
+    Serial.println("\nGagal baca Pintu: " + fbdo.errorReason());
+
+    gagal++;
+
+    if (gagal >= 3) {
+      pintuFirebase = false;
+      pintuNilai = "ERR";
+    }
+  }
+}
+
+void kirimSensor() {
+  float t = suhu;
+  float h = kelembapan;
+  int g = gas;
+
+  if (!isnan(t)) {
+    if (!Firebase.RTDB.setFloat(&fbdo, "/sensor/suhu", t)) {
+      Serial.println("\nGagal kirim suhu: " + fbdo.errorReason());
+    }
+  }
+
+  if (!isnan(h)) {
+    if (!Firebase.RTDB.setFloat(&fbdo, "/sensor/kelembapan", h)) {
+      Serial.println("\nGagal kirim kelembapan: " + fbdo.errorReason());
+    }
+  }
+
+  if (!Firebase.RTDB.setInt(&fbdo, "/sensor/gas", g)) {
+    Serial.println("\nGagal kirim gas: " + fbdo.errorReason());
+  }
+}
+
+void prosesFirebase() {
+  if (!firebaseAktif || !signupOK || !Firebase.ready()) return;
+
+  static unsigned long lastBaca = 0, lastKirim = 0;
+  unsigned long now = millis();
+
+  if (now - lastBaca >= INTERVAL_BACA_PINTU) {
+    lastBaca = now;
+    bacaPintu();
+  }
+
+  if (now - lastKirim >= INTERVAL_KIRIM_SENSOR) {
+    lastKirim = now;
+    kirimSensor();
+  }
+}
+
+// =====================================================
+//                    LOGIKA KEYPAD
+// =====================================================
+void tunggu(unsigned long ms) {
+  unsigned long mulai = millis();
+
+  while (millis() - mulai < ms) {
+    bacaSensor();
+    prosesFirebase();
+    updateRelay();
+    delay(10);
+  }
+}
+
+void bip(unsigned long ms) {
+  digitalWrite(BUZZ_PIN, HIGH);
+  tunggu(ms);
+  digitalWrite(BUZZ_PIN, LOW);
+}
+
+void cekPIN() {
+  if (simpankata == benar) {
+    salah = 0;
+    keypadBuka = true;
+    keypadBukaMulai = millis();
+
+    updateRelay();
+
+    lcdBaris(0, "NAZKA");
+    lcdBaris(1, "pintu bukaa");
+
+    tunggu(2222);
+
+    simpankata = "";
+    mode = MODE_MENU;
+    tampilMenu();
+
+  } else {
+    salah++;
+
+    lcdBaris(0, "NAZKA");
+    lcdBaris(1, "pintu tutupp");
+
+    tunggu(2222);
+    tw();
+
+    if (salah >= 3) {
+      bip(2000);
+    }
+  }
+}
+
+void prosesTombol(char key) {
+  if (key == 'C' && mode != MODE_PIN) {
+    tw();
+    return;
+  }
+
+  switch (mode) {
+    case MODE_PIN:
+      if (key >= '0' && key <= '9') {
+        if (simpankata.length() < 4) {
+          simpankata += key;
+          lcdBaris(0, "NAZKA");
+          lcdBaris(1, "pin:" + simpankata);
+        }
+      } else if (key == '*') {
+        tw();
+      } else if (key == '#') {
+        cekPIN();
+      }
+      break;
+
+    case MODE_MENU:
+    case MODE_DHT:
+    case MODE_GAS:
+      if (key == 'A') mode = MODE_DHT;
+      if (key == 'B') mode = MODE_GAS;
+      break;
+  }
+}
+
+void refreshLayar() {
+  static unsigned long last = 0;
+
+  if (mode != MODE_DHT && mode != MODE_GAS) return;
+  if (millis() - last < 500) return;
+
+  last = millis();
+
+  if (mode == MODE_DHT) {
+    float t = suhu;
+    float h = kelembapan;
+
+    lcdBaris(0, isnan(t) ? String("suhu: error") : "suhu:" + String(t, 1) + " C");
+    lcdBaris(1, isnan(h) ? String("kelembapan: err") : "kelembapan:" + String(h, 1) + "%");
+
+  } else {
+    lcdBaris(0, "NAZKA");
+    lcdBaris(1, "mq2:" + String(gas) + " adc");
+  }
+}
+
+// =====================================================
+//                       SETUP & LOOP
+// =====================================================
+void setup() {
+  Serial.begin(115200);
+  delay(500);
+
+  pinMode(BUZZ_PIN, OUTPUT);
+  digitalWrite(BUZZ_PIN, LOW);
+
+  pinMode(RELAY_PIN, OUTPUT);
+  digitalWrite(RELAY_PIN, LOW);
+
+  dht.begin();
+
+  lcd.init();
+  lcd.backlight();
+
+  lcdBaris(0, "iot kel 6");
+  lcdBaris(1, "NAZKA");
+  delay(2222);
+
+  lcdBaris(0, "NAZKA");
+  lcdBaris(1, "Konek WiFi...");
+
+  initFirebase();
+  tw();
+}
+
+void loop() {
+  bacaSensor();
+  updateRelay();
+
+  char key = keypad.getKey();
+
+  if (key) {
+    Serial.print(key);
+    bip(150);
+    prosesTombol(key);
+  }
+
+  refreshLayar();
+  prosesFirebase();
+}
+
