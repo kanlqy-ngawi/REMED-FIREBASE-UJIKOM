@@ -26,33 +26,19 @@ Komponen
 
 Jumlah
 
-ESP32
+ESP32: 1
 
-1
+Keypad 4x4: 1
 
-Keypad 4x4
+LCD I2C 16x2: 1
 
-1
+DHT22: 1
 
-LCD I2C 16x2
+MQ-2: 1
 
-1
+Relay Module: 1
 
-DHT22
-
-1
-
-MQ-2
-
-1
-
-Relay Module
-
-1
-
-Buzzer
-
-1
+Buzzer: 1
 
 Library
 
